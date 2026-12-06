@@ -8,13 +8,14 @@ from fastapi import FastAPI, HTTPException, Query
 from app.config import EXCHANGES, EXCHANGE_SOURCES, TICKERS, TICKER_MAP, settings
 from app.services.market_data import get_market_data
 from app.services.news_fetcher import get_news_articles
+from app.services.predictor import get_predictions
 from app.services.sentiment_agent import get_sentiment_signals
 from app.services.social_scraper import get_social_posts
 
 app = FastAPI(
     title="HengSeng & KRX Sentiment Price Prediction Agent",
-    version="0.3.0",
-    description="Market data, technical levels, social/news ingestion, Gemini sentiment signals, and price prediction API for HKEX and KRX equities.",
+    version="0.4.0",
+    description="Market data, technical levels, social/news ingestion, Gemini sentiment signals, and walk-forward n+1 price prediction API for HKEX and KRX equities.",
 )
 
 
@@ -44,6 +45,7 @@ def health_check() -> Dict[str, Any]:
             "aligned_data": settings.ALIGNED_DATA_CACHE_FILE.exists(),
             "sentiment_signals": settings.SENTIMENT_SIGNALS_CACHE_FILE.exists(),
             "daily_sentiment_features": settings.DAILY_SENTIMENT_CACHE_FILE.exists(),
+            "predictions": settings.PREDICTIONS_CACHE_FILE.exists(),
         },
     }
 
@@ -187,4 +189,41 @@ def read_ticker_signal(
         "model": data.get("model"),
         "cache_source": data.get("source"),
         "signal": sig,
+    }
+
+
+@app.get("/api/predictions")
+def read_all_predictions(
+    refresh: bool = Query(default=False, description="Bypass local cache and re-run walk-forward ML validation"),
+) -> Dict[str, Any]:
+    """Return walk-forward out-of-sample validation metrics and n+1 forecasts for all 10 tickers."""
+    data = get_predictions(force_refresh=refresh)
+    return {
+        "generated_at_utc": data.get("generated_at_utc"),
+        "cache_source": data.get("source"),
+        "walk_forward_test_days": data.get("walk_forward_test_days"),
+        "feature_columns": data.get("feature_columns"),
+        "ticker_count": data.get("ticker_count"),
+        "predictions": data.get("predictions", {}),
+        "errors": data.get("errors", {}),
+    }
+
+
+@app.get("/api/predictions/{ticker}")
+def read_ticker_prediction(
+    ticker: str,
+    refresh: bool = Query(default=False, description="Bypass local cache and re-run walk-forward ML validation"),
+) -> Dict[str, Any]:
+    """Return walk-forward validation metrics, validation series, and n+1 forecast for one ticker."""
+    symbol = _validate_ticker(ticker)
+    data = get_predictions(force_refresh=refresh)
+    pred = (data.get("predictions") or {}).get(symbol)
+    if pred is None:
+        raise HTTPException(status_code=404, detail=f"No prediction available for {symbol}")
+
+    return {
+        "generated_at_utc": data.get("generated_at_utc"),
+        "cache_source": data.get("source"),
+        "feature_columns": data.get("feature_columns"),
+        "prediction": pred,
     }

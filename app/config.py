@@ -170,6 +170,7 @@ class Settings:
     ALIGNED_DATA_CACHE_FILE: Path = CACHE_DIR / "aligned_data.json"
     SENTIMENT_SIGNALS_CACHE_FILE: Path = CACHE_DIR / "sentiment_signals.json"
     DAILY_SENTIMENT_CACHE_FILE: Path = CACHE_DIR / "daily_sentiment_features.json"
+    PREDICTIONS_CACHE_FILE: Path = CACHE_DIR / "predictions.json"
 
 
 settings = Settings()
