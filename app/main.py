@@ -4,19 +4,32 @@ from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import HTMLResponse
 
 from app.config import EXCHANGES, EXCHANGE_SOURCES, TICKERS, TICKER_MAP, settings
 from app.services.market_data import get_market_data
 from app.services.news_fetcher import get_news_articles
 from app.services.predictor import get_predictions
+from app.services.report_generator import generate_html_report
 from app.services.sentiment_agent import get_sentiment_signals
 from app.services.social_scraper import get_social_posts
 
 app = FastAPI(
     title="HengSeng & KRX Sentiment Price Prediction Agent",
-    version="0.4.0",
-    description="Market data, technical levels, social/news ingestion, Gemini sentiment signals, and walk-forward n+1 price prediction API for HKEX and KRX equities.",
+    version="1.0.0",
+    description="Market data, technical levels, social/news ingestion, Gemini sentiment signals, walk-forward n+1 price prediction, and interactive dashboard for HKEX and KRX equities.",
 )
+
+
+@app.get("/", response_class=HTMLResponse)
+def read_dashboard(
+    refresh: bool = Query(default=False, description="Regenerate HTML report from cached pipeline outputs"),
+) -> HTMLResponse:
+    """Serve the interactive standalone HTML visual report."""
+    report_path = settings.SENTIMENT_REPORT_FILE
+    if refresh or not report_path.exists():
+        generate_html_report(output_file=report_path)
+    return HTMLResponse(content=report_path.read_text(encoding="utf-8"), status_code=200)
 
 
 def _validate_ticker(ticker: str) -> str:

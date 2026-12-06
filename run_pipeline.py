@@ -4,11 +4,12 @@ import argparse
 import logging
 import sys
 
-from app.config import EXCHANGE_SOURCES, TICKERS, settings
+from app.config import APIFY_GOOGLE_SEARCH_ACTOR_ID, TICKERS, settings
 from app.services.aligner import build_aligned_dataset
 from app.services.market_data import get_market_data
 from app.services.news_fetcher import get_news_articles
 from app.services.predictor import get_predictions
+from app.services.report_generator import generate_html_report
 from app.services.sentiment_agent import get_sentiment_signals
 from app.services.social_scraper import get_social_posts
 
@@ -21,7 +22,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--refresh",
         action="store_true",
-        help="Force fresh downloads instead of reading from local JSON caches.",
+        help="Force fresh downloads across market, Apify social, Exa news, Gemini, ML, and report.",
     )
     parser.add_argument(
         "--refresh-social",
@@ -47,21 +48,35 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> int:
-    """Execute Stage 1 through Stage 4 pipeline and print summary tables."""
+    """Execute Stages 1 through 5 end-to-end and generate the HTML report."""
     args = parse_args()
     logging.basicConfig(
         level=getattr(logging, settings.LOG_LEVEL.upper(), logging.INFO),
         format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
     )
 
+    # 1. Market Data & Support/Resistance
     market_data = get_market_data(force_refresh=args.refresh)
+
+    # 2. Apify Social Scraping & Exa Financial News
     social_data = get_social_posts(force_refresh=args.refresh or args.refresh_social)
     news_data = get_news_articles(force_refresh=args.refresh or args.refresh_news)
-    aligned_data = build_aligned_dataset(force_refresh=False)
+
+    # 3. UTC Alignment with Price Bars (no lookahead bias)
+    aligned_data = build_aligned_dataset(
+        force_refresh=False
+    ) if not (args.refresh or args.refresh_social or args.refresh_news) else build_aligned_dataset(force_refresh=False)
+
+    # 4. Gemini Multilingual Sentiment & Signal Extraction
     signals_data = get_sentiment_signals(force_refresh=args.refresh or args.refresh_sentiment)
+
+    # 5. Walk-Forward Out-of-Sample Validation & n+1 Prediction
     predictions_data = get_predictions(
         force_refresh=args.refresh or args.refresh_sentiment or args.refresh_predictions
     )
+
+    # 6. Interactive HTML Visual Report
+    report_path = generate_html_report(output_file=settings.SENTIMENT_REPORT_FILE)
 
     tickers = market_data.get("tickers", {})
     social_counts = social_data.get("counts_by_ticker", {})
@@ -70,12 +85,13 @@ def main() -> int:
     predictions = predictions_data.get("predictions", {})
 
     print(
-        f"Stage 1-4 Complete | Market: {market_data.get('source')} | "
+        f"Pipeline Complete | Market: {market_data.get('source')} | "
         f"Social: {social_data.get('source')} ({social_data.get('post_count', 0)} posts) | "
         f"News: {news_data.get('source')} ({news_data.get('article_count', 0)} articles) | "
         f"Signals: {signals_data.get('source')} ({len(signals)}) | "
         f"Predictions: {predictions_data.get('source')} ({len(predictions)})"
     )
+    print(f"Apify Actor Used: {APIFY_GOOGLE_SEARCH_ACTOR_ID} | Report: {report_path}")
     print("-" * 145)
     print(
         f"{'Ticker':<10} | {'Exch':<4} | {'Close':>13} | {'Pred n+1':>13} | {'Chg%':>7} | "

@@ -172,5 +172,8 @@ class Settings:
     DAILY_SENTIMENT_CACHE_FILE: Path = CACHE_DIR / "daily_sentiment_features.json"
     PREDICTIONS_CACHE_FILE: Path = CACHE_DIR / "predictions.json"
 
+    REPORTS_DIR: Path = BASE_DIR / "reports"
+    SENTIMENT_REPORT_FILE: Path = REPORTS_DIR / "sentiment_report.html"
+
 
 settings = Settings()
