@@ -1,0 +1,13 @@
+fastapi
+uvicorn
+python-dotenv
+yfinance
+pandas
+numpy
+apify-client
+exa-py
+google-genai
+scikit-learn
+plotly
+jinja2
+requests
